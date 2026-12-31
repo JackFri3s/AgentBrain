@@ -37,11 +37,16 @@ if ! tailscale status >/dev/null 2>&1; then
   fi
 fi
 
-echo "== Closing the server to the public internet"
-ufw default deny incoming
-ufw default allow outgoing
-ufw allow in on tailscale0
-ufw --force enable
+if grep -qs OracleCloud /sys/class/dmi/id/chassis_asset_tag; then
+  # Oracle warns that ufw can stop its servers from booting. Its images block all but SSH.
+  echo "== Keeping Oracle's own firewall"
+else
+  echo "== Closing the server to the public internet"
+  ufw default deny incoming
+  ufw default allow outgoing
+  ufw allow in on tailscale0
+  ufw --force enable
+fi
 
 echo "== Installing AgentBrain"
 id agentbrain >/dev/null 2>&1 ||

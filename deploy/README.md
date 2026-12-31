@@ -37,6 +37,7 @@ You need a small VPS, a Tailscale account and an Anthropic API key.
 
 The firewall blocks everything except your Tailscale devices, including SSH from the
 internet. If you get locked out, use the web console on your provider's site.
+On Oracle Cloud, Oracle's own firewall stays in place instead, and SSH with your key stays open.
 
 ## Updates and backups
 
