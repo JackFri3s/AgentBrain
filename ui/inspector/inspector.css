@@ -1,0 +1,59 @@
+.inspector-body {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  flex: 1;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.inspector-goal,
+.inspector-error {
+  overflow-wrap: anywhere;
+}
+
+.inspector-error {
+  color: var(--failed);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.artifact {
+  margin: 6px 0 0;
+  padding: 12px;
+  font: 13px/1.55 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.log {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.log li {
+  display: flex;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.log time {
+  flex: none;
+}

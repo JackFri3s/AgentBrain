@@ -1,0 +1,137 @@
+/* Phone first: one screen at a time. */
+.shell {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  height: 100dvh;
+  padding-top: env(safe-area-inset-top);
+}
+
+.pane {
+  display: none;
+  grid-area: 2 / 1;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.shell[data-view="chat"] .chat,
+.shell[data-view="flow"] .flow,
+.shell[data-view="inbox"] .inbox,
+.inspector {
+  display: flex;
+  flex-direction: column;
+}
+
+.pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 7px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-height: 48px;
+  padding: 6px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.topbar-facts {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin-left: auto;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.demo-tag {
+  display: none;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.tabs button {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.tabs button[aria-current] {
+  color: var(--text);
+  background: var(--raised);
+}
+
+.tabs-top {
+  display: none;
+}
+
+.tabs-bottom {
+  grid-row: 3;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+
+.tabs-bottom button {
+  min-height: 44px;
+}
+
+/* PC: chat stays on the left, the view fills the centre, the inspector docks right. */
+@media (min-width: 900px) {
+  .shell {
+    grid-template: auto minmax(0, 1fr) / 340px minmax(0, 1fr);
+  }
+
+  .shell[data-inspecting="true"] {
+    grid-template-columns: 340px minmax(0, 1fr) 380px;
+  }
+
+  .topbar {
+    grid-column: 1 / -1;
+  }
+
+  .shell .chat {
+    display: flex;
+    flex-direction: column;
+    grid-area: 2 / 1;
+    border-right: 1px solid var(--line);
+  }
+
+  .shell .flow,
+  .shell .inbox {
+    grid-area: 2 / 2;
+  }
+
+  .shell[data-view="chat"] .flow {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .shell .inspector {
+    grid-area: 2 / 3;
+    border-left: 1px solid var(--line);
+  }
+
+  .demo-tag {
+    display: inline;
+  }
+
+  .tabs-top {
+    display: flex;
+    gap: 4px;
+  }
+
+  .tabs-bottom {
+    display: none;
+  }
+}

@@ -1,0 +1,25 @@
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import { ProjectManifest } from "../schemas/project-manifest.ts";
+
+const root = resolve(import.meta.dirname, "..");
+
+export const config = {
+  // Localhost only. Nothing is authenticated until device pairing lands in step 2.
+  host: "127.0.0.1",
+  port: Number(process.env.AGENTBRAIN_PORT ?? 8787),
+  dataDir: process.env.AGENTBRAIN_HOME ?? join(homedir(), ".agentbrain"),
+  uiDir: join(root, "dist"),
+};
+
+/** The first project is AgentBrain itself. More arrive with project files on disk. */
+export const defaultProject = ProjectManifest.parse({
+  schemaVersion: 1,
+  id: "agentbrain",
+  name: "AgentBrain",
+  repoPath: root,
+  defaultBranch: "main",
+  checks: [{ id: "check", command: "npm run check" }],
+  protectedPaths: ["runtime/", "server/", "schemas/", ".github/", "eslint.config.js", "package.json"],
+  runCaps: { maxUsd: 3, maxTurns: 200 },
+});

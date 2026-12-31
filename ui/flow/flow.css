@@ -1,0 +1,58 @@
+.runs {
+  flex: 1;
+  margin: 0;
+  padding: 16px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.run {
+  display: flex;
+  overflow-x: auto;
+  padding: 2px;
+  margin-bottom: 12px;
+}
+
+.node-card {
+  display: grid;
+  gap: 6px;
+  flex: 0 0 min(300px, 100%);
+  padding: 12px;
+  text-align: left;
+  background: var(--surface);
+}
+
+.node-card[aria-pressed="true"] {
+  border-color: var(--text);
+}
+
+/* The handoff line between two nodes in the same run. */
+.node-card + .node-card {
+  margin-left: 32px;
+  position: relative;
+  overflow: visible;
+}
+
+.node-card + .node-card::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  width: 32px;
+  border-top: 1px solid var(--muted);
+}
+
+.node-card-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.node-card-goal {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}

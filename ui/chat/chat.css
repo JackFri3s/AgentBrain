@@ -1,0 +1,43 @@
+.chat-log {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.message {
+  padding: 12px 16px;
+}
+
+.message[data-role="user"] {
+  background: var(--surface);
+}
+
+.message p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.composer {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.composer textarea {
+  width: 100%;
+  padding: 10px;
+  resize: none;
+  /* 16px stops iOS from zooming in when the field gets focus. */
+  font-size: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.composer button {
+  justify-self: end;
+}
+
+.composer [role="alert"] {
+  color: var(--failed);
+}

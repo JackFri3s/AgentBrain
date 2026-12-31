@@ -1,0 +1,111 @@
+:root {
+  --bg: #161716;
+  --surface: #1d1e1d;
+  --raised: #262826;
+  --line: #373a37;
+  --text: #e6e7e3;
+  --muted: #a0a49d;
+  --running: #7fa8d1;
+  --blocked: #d6a84f;
+  --done: #83b081;
+  --failed: #da7f74;
+  --mono: ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace;
+  color-scheme: dark;
+  font: 15px/1.5 system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+h3 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+button,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  min-height: 36px;
+  padding: 0 14px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.empty {
+  padding: 24px 16px;
+  color: var(--muted);
+  max-width: 44ch;
+}
+
+/* Colour means state, and nothing else in the interface uses these four. */
+.status {
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.status::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.status[data-status="running"] {
+  color: var(--running);
+}
+.status[data-status="blocked"] {
+  color: var(--blocked);
+}
+.status[data-status="done"] {
+  color: var(--done);
+}
+.status[data-status="failed"] {
+  color: var(--failed);
+}
