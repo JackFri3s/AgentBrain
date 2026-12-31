@@ -61,6 +61,10 @@ export class Orchestrator {
     return run !== undefined;
   }
 
+  isBusy(): boolean {
+    return this.active.size > 0;
+  }
+
   /** Forgets the conversation, which also keeps long chats from getting expensive. */
   startNewChat(projectId: string): void {
     this.deps.store.setChat(projectId, null);

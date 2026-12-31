@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import type { Settings } from "../../schemas/device.ts";
 import { fetchSettings } from "../shared/api-client.ts";
 import { ApiKeySection } from "./ApiKeySection.tsx";
+import { BackupsSection } from "./BackupsSection.tsx";
 import { DevicesSection } from "./DevicesSection.tsx";
 import "./settings.css";
+import { UpdatesSection } from "./UpdatesSection.tsx";
 
 export function SettingsPane({ deviceId }: { deviceId: string }) {
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -33,6 +35,8 @@ export function SettingsPane({ deviceId }: { deviceId: string }) {
           <>
             <ApiKeySection hasKey={settings.hasKey} onChanged={reload} />
             <DevicesSection devices={settings.devices} deviceId={deviceId} onChanged={reload} />
+            <BackupsSection />
+            <UpdatesSection />
           </>
         )}
       </div>

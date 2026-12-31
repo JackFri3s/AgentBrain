@@ -7,19 +7,25 @@ import { findKeyProblem } from "../runtime/key-check.ts";
 import { failInterruptedNodes } from "../runtime/node-runner.ts";
 import { Orchestrator } from "../runtime/orchestrator.ts";
 import { defaultRoutingPolicy } from "../runtime/routing.ts";
+import { BackupStore } from "../storage/backup-store.ts";
 import { openDatabase } from "../storage/database.ts";
 import { DeviceStore } from "../storage/device-store.ts";
 import { RunStore } from "../storage/run-store.ts";
 import { SecretFile } from "../storage/secret-file.ts";
+import { UpdateFiles } from "../storage/update-files.ts";
 import { createApp } from "./app.ts";
+import { startDailyBackups } from "./backup-schedule.ts";
 import { config, defaultProject } from "./config.ts";
 import { EventHub } from "./event-hub.ts";
+import { findUpdate } from "./github-updates.ts";
 import { generateCode, Pairing } from "./pairing.ts";
 
 mkdirSync(config.dataDir, { recursive: true, mode: 0o700 });
 const db = openDatabase(join(config.dataDir, "agentbrain.db"));
 const store = new RunStore(db);
 const devices = new DeviceStore(db);
+const backups = new BackupStore(db, join(config.dataDir, "backups"));
+startDailyBackups(backups);
 const apiKey = new SecretFile(join(config.dataDir, "anthropic-key"));
 const setupCode = new SecretFile(join(config.dataDir, "setup-code"));
 
@@ -47,6 +53,13 @@ const app = createApp({
     store,
     publish: hub.publish,
     policy: defaultRoutingPolicy,
+  }),
+  backups,
+  release: config.release,
+  findUpdate: (release) => findUpdate(config.updateSource, release),
+  updateFiles: new UpdateFiles({
+    request: join(config.dataDir, "update-request"),
+    status: config.updateStatusFile,
   }),
   secureCookies: config.secureCookies,
   uiDir: config.uiDir,

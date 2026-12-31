@@ -11,9 +11,11 @@ import { defaultProject } from "../../server/config.ts";
 import { EventHub } from "../../server/event-hub.ts";
 import { Pairing } from "../../server/pairing.ts";
 import { openDatabase } from "../../storage/database.ts";
+import { BackupStore } from "../../storage/backup-store.ts";
 import { DeviceStore } from "../../storage/device-store.ts";
 import { RunStore } from "../../storage/run-store.ts";
 import { SecretFile } from "../../storage/secret-file.ts";
+import { UpdateFiles } from "../../storage/update-files.ts";
 
 function setup() {
   const dir = mkdtempSync(join(tmpdir(), "app-"));
@@ -36,6 +38,10 @@ function setup() {
     pairing: new Pairing(setupCode),
     hub,
     orchestrator: new Orchestrator({ getAgent, store, publish: hub.publish, policy }),
+    backups: new BackupStore(db, join(dir, "backups")),
+    release: "a".repeat(40),
+    findUpdate: async () => null,
+    updateFiles: new UpdateFiles({ request: join(dir, "request"), status: join(dir, "status") }),
     secureCookies: true,
     uiDir: "dist",
   });
@@ -63,6 +69,9 @@ it("lets nobody in without pairing, and each code works once", async () => {
     ["GET", "/settings"],
     ["PUT", "/settings/key"],
     ["POST", "/settings/pairing-codes"],
+    ["GET", "/maintenance/backups"],
+    ["POST", "/maintenance/restore"],
+    ["POST", "/maintenance/update"],
   ] as const) {
     expect((await call(method, path)).status, path).toBe(401);
   }
@@ -125,4 +134,14 @@ it("streams a snapshot, then the run, and cuts off a removed device", async () =
   devices.remove(devices.list()[0]!.id);
   expect((await call("POST", "/messages", { text: "again" }, device)).status).toBe(401);
   await reader.cancel();
+});
+
+it("only accepts a commit as the version to install", async () => {
+  const { call, pair } = setup();
+  const device = asDevice((await pair("first-code")).setCookie);
+  const install = (sha: string) => call("POST", "/maintenance/update", { sha }, device);
+  expect((await install("main; rm -rf /")).status).toBe(400);
+  expect((await install("b".repeat(40))).status).toBe(202);
+  const version = await (await call("GET", "/maintenance/version", undefined, device)).json();
+  expect(version).toMatchObject({ update: { state: "requested" } });
 });

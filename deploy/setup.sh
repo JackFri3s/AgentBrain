@@ -6,7 +6,7 @@ export HOME="${HOME:-/root}" # not set when a cloud provider runs this
 
 REPO="${REPO:-https://github.com/JackFri3s/AgentBrain.git}"
 BRANCH="${BRANCH:-claude/fervent-goodall-8xnp6i}"
-APP_DIR=/opt/agentbrain
+BASE=/opt/agentbrain
 DATA_DIR=/var/lib/agentbrain
 PORT=8787
 
@@ -41,19 +41,18 @@ echo "== Installing AgentBrain"
 id agentbrain >/dev/null 2>&1 ||
   useradd --system --home-dir "$DATA_DIR" --shell /usr/sbin/nologin agentbrain
 install -d -o agentbrain -g agentbrain -m 700 "$DATA_DIR"
-if [ -d "$APP_DIR/.git" ]; then
-  git -C "$APP_DIR" fetch -q origin "$BRANCH"
-  git -C "$APP_DIR" checkout -q -B "$BRANCH" FETCH_HEAD
-else
-  git clone -q --branch "$BRANCH" "$REPO" "$APP_DIR"
-fi
-(cd "$APP_DIR" && npm ci --no-audit --no-fund && npm run build)
+install -d -m 755 "$BASE" "$BASE/releases"
+printf 'REPO=%q\nBRANCH=%q\n' "$REPO" "$BRANCH" >/etc/agentbrain.conf
+[ -d "$BASE/repo" ] || git clone -q --bare "$REPO" "$BASE/repo"
+git -C "$BASE/repo" remote set-url origin "$REPO"
 
 # The app owns its data but not its code, so an agent cannot rewrite what is running.
 printf '%s' "$SETUP_CODE" >"$DATA_DIR/setup-code"
 chown agentbrain:agentbrain "$DATA_DIR/setup-code"
 chmod 600 "$DATA_DIR/setup-code"
 
+github_repo=${REPO#https://github.com/}
+github_repo=${github_repo%.git}
 cat >/etc/systemd/system/agentbrain.service <<UNIT
 [Unit]
 Description=AgentBrain
@@ -62,9 +61,10 @@ Wants=network-online.target
 
 [Service]
 User=agentbrain
-WorkingDirectory=$APP_DIR
+WorkingDirectory=$BASE/current
 ExecStart=$(command -v node) server/main.ts
 Environment=HOME=$DATA_DIR AGENTBRAIN_HOME=$DATA_DIR AGENTBRAIN_PORT=$PORT AGENTBRAIN_HTTPS=1
+Environment=AGENTBRAIN_REPO=$github_repo AGENTBRAIN_BRANCH=$BRANCH
 Restart=always
 RestartSec=3
 UMask=0077
@@ -79,16 +79,35 @@ IPAddressDeny=169.254.169.254
 [Install]
 WantedBy=multi-user.target
 UNIT
-systemctl daemon-reload
-systemctl enable agentbrain
-systemctl restart agentbrain
+cat >/etc/systemd/system/agentbrain-update.path <<UNIT
+[Unit]
+Description=Starts an AgentBrain update when the app asks for one
 
-echo "== Checking"
-for _ in $(seq 30); do
-  curl -fs "http://127.0.0.1:$PORT/api/health" >/dev/null && ready=1 && break
-  sleep 1
-done
-[ "${ready:-}" = 1 ] || { journalctl -u agentbrain -n 30 --no-pager; exit 1; }
+[Path]
+PathExists=$DATA_DIR/update-request
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+cat >/etc/systemd/system/agentbrain-update.service <<UNIT
+[Unit]
+Description=AgentBrain update
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env bash $BASE/current/deploy/update.sh
+UNIT
+systemctl daemon-reload
+
+git -C "$BASE/repo" fetch -q origin "$BRANCH"
+updater=$(mktemp)
+git -C "$BASE/repo" show FETCH_HEAD:deploy/update.sh >"$updater"
+bash "$updater" --latest
+rm -f "$updater"
+systemctl enable agentbrain
+systemctl enable --now agentbrain-update.path
+
+echo "== Making it reachable from your devices"
 timeout 60 tailscale serve --bg "http://127.0.0.1:$PORT" ||
   { echo "Turn on HTTPS certificates in the Tailscale admin console, then run this again." >&2; exit 1; }
 tailscale serve status

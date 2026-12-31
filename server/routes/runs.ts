@@ -3,24 +3,17 @@ import { streamSSE } from "hono/streaming";
 import {
   type NodeDetail,
   SendMessageRequest,
-  type Snapshot,
   type StreamEvent,
 } from "../../schemas/api.ts";
 import type { AppDeps } from "../app.ts";
 import type { DeviceEnv } from "../device-session.ts";
+import { buildSnapshot } from "../snapshot.ts";
 
 const PING_MS = 20_000;
 
 export function runRoutes(deps: AppDeps): Hono<DeviceEnv> {
   const { project, store, devices, hub, orchestrator } = deps;
   const routes = new Hono<DeviceEnv>();
-
-  const snapshot = (): Snapshot => ({
-    agentMode: deps.agentMode(),
-    project,
-    messages: store.listMessages(project.id),
-    nodes: store.listNodes(project.id),
-  });
 
   routes.get("/events", (c) =>
     streamSSE(c, async (stream) => {
@@ -33,7 +26,7 @@ export function runRoutes(deps: AppDeps): Hono<DeviceEnv> {
       // Subscribing and snapshotting in the same tick means no event can slip between them.
       const unsubscribe = hub.subscribe(send);
       stream.onAbort(unsubscribe);
-      send({ type: "snapshot", snapshot: snapshot() });
+      send({ type: "snapshot", snapshot: buildSnapshot(deps) });
       while (!stream.aborted && devices.exists(deviceId)) {
         await stream.sleep(PING_MS);
         await stream.writeSSE({ event: "ping", data: "" });

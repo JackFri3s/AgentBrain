@@ -131,3 +131,7 @@ input {
 [role="alert"] {
   color: var(--failed);
 }
+
+a {
+  color: inherit;
+}

@@ -31,8 +31,17 @@ You need a small VPS, a Tailscale account and an Anthropic API key.
 The firewall blocks everything except your Tailscale devices, including SSH from the
 internet. If you get locked out, use the web console on your provider's site.
 
-To update, or to get back in with a new setup code, run in that console as root:
+## Updates and backups
+
+Install updates in AgentBrain under Settings, Updates. If a new version does not start, the
+previous one and its data are put back. Claude starts a new chat after an update.
+
+History is backed up daily to the server itself. That does not help if the server is lost, so
+also turn on your provider's automatic server backups, or download a copy now and then.
+Backups leave out your API key and paired devices.
+
+To get back in with a new setup code, run this in your provider's web console as root:
 
 ```sh
-SETUP_CODE="a-new-code" bash /opt/agentbrain/deploy/setup.sh
+SETUP_CODE="a-new-code" bash /opt/agentbrain/current/deploy/setup.sh
 ```
