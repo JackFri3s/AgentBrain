@@ -48,6 +48,21 @@ export class RunStore {
     return rows.map((row) => NodeRun.parse(JSON.parse(row.json)));
   }
 
+  getChat(projectId: string): { sessionId: string; countedUsd: number } | null {
+    const row = this.db
+      .prepare("SELECT session_id, counted_usd FROM chats WHERE project_id = ?")
+      .get(projectId) as { session_id: string; counted_usd: number } | undefined;
+    return row ? { sessionId: row.session_id, countedUsd: row.counted_usd } : null;
+  }
+
+  setChat(projectId: string, chat: { sessionId: string; countedUsd: number } | null): void {
+    this.db.prepare("DELETE FROM chats WHERE project_id = ?").run(projectId);
+    if (!chat) return;
+    this.db
+      .prepare("INSERT INTO chats (project_id, session_id, counted_usd) VALUES (?, ?, ?)")
+      .run(projectId, chat.sessionId, chat.countedUsd);
+  }
+
   addLog(entry: LogEntry): void {
     this.db
       .prepare("INSERT INTO logs (node_id, json) VALUES (?, ?)")

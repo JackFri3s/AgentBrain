@@ -1,10 +1,14 @@
-import { setTimeout as sleep } from "node:timers/promises";
 import type { NodeRun } from "../schemas/node-run.ts";
-import type { Agent, AgentEvent } from "./ports.ts";
+import type { Agent, AgentEvent, LeadContext, WorkerContext } from "./ports.ts";
+
+const usage = (output: number, estimatedUsd: number): AgentEvent => ({
+  type: "usage",
+  usage: { input: 1200, output, cacheRead: 0, cacheWrite: 0, estimatedUsd },
+});
 
 /**
- * Stands in for Claude: same events, no API calls, no cost, touches no files.
- * A goal containing the word "fail" fails, so the error path can be seen too.
+ * Stands in for Claude until an API key is saved: no API calls, no cost, reads no files.
+ * A message containing the word "fail" fails, so the error path can be seen too.
  */
 export class DemoAgent implements Agent {
   readonly mode = "demo";
@@ -14,30 +18,57 @@ export class DemoAgent implements Agent {
     this.stepMs = stepMs;
   }
 
-  async *run(node: NodeRun): AsyncGenerator<AgentEvent> {
-    const usage = { input: 1200, output: 0, cacheRead: 0, cacheWrite: 0, estimatedUsd: 0.0001 };
-    yield { type: "log", text: "Demo agent started (no model is being called)" };
-    await sleep(this.stepMs);
+  async *runLead(node: NodeRun, context: LeadContext): AsyncGenerator<AgentEvent> {
+    const { goal } = node.brief;
+    yield { type: "log", text: "Demo lead started (no model is being called)" };
+    await this.step(context.signal);
+    yield { type: "log", text: `Sent a scout task: ${goal}` };
+    yield usage(80, 0.0064);
+    const report = await context.dispatch({
+      kind: "scout",
+      goal,
+      constraints: ["Read only"],
+      contextRefs: [],
+      doneWhen: [],
+    });
+    await this.step(context.signal);
+    yield usage(200, 0.0088);
+    yield { type: "result", summary: report };
+  }
 
+  async *runWorker(node: NodeRun, { signal }: WorkerContext): AsyncGenerator<AgentEvent> {
     yield { type: "log", text: "Pretending to read the project" };
-    yield { type: "usage", usage };
-    await sleep(this.stepMs);
-
-    if (/\bfail\b/i.test(node.brief.goal)) throw new Error("Demo failure, as requested");
-
-    yield { type: "log", text: "Writing the output" };
-    yield { type: "usage", usage: { ...usage, output: 300, estimatedUsd: 0.0003 } };
-    await sleep(this.stepMs);
+    yield usage(0, 0.0001);
+    await this.step(signal);
+    if (/\bfail\b/i.test(node.brief.goal)) throw new Error("Demo failure, as requested.");
+    yield { type: "log", text: "Writing the report" };
+    await this.step(signal);
+    yield usage(300, 0.0003);
 
     const content = [
-      "# Demo output",
+      "# Demo report",
       "",
-      `You asked: ${node.brief.goal}`,
+      `Task: ${node.brief.goal}`,
       "",
-      `This task was routed to ${node.tier} at ${node.effort} effort.`,
-      "The text is a placeholder. Real answers arrive when Claude is connected.",
+      `This was routed to ${node.tier} at ${node.effort} effort.`,
+      "The text is a placeholder. Save an API key in Settings to get real answers.",
     ].join("\n");
-    yield { type: "artifact", name: "output.md", mediaType: "text/markdown", content };
-    yield { type: "result", summary: "Demo run finished. Open the run to see its output." };
+    yield { type: "artifact", name: "report.md", mediaType: "text/markdown", content };
+    yield { type: "result", summary: "Demo run finished. Open the run to see its report." };
+  }
+
+  private step(signal: AbortSignal): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const onAbort = () => {
+        clearTimeout(timer);
+        reject(new Error("Stopped"));
+      };
+      const timer = setTimeout(() => {
+        signal.removeEventListener("abort", onAbort);
+        resolve();
+      }, this.stepMs);
+      if (signal.aborted) onAbort();
+      else signal.addEventListener("abort", onAbort, { once: true });
+    });
   }
 }

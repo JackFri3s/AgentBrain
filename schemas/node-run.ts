@@ -42,6 +42,8 @@ export const NodeRun = z.object({
     .nullable(),
   caps: Caps,
   usage: Usage,
+  // Demo runs never count towards real spending.
+  simulated: z.boolean().default(true),
   createdAt: z.iso.datetime(),
   endedAt: z.iso.datetime().nullable(),
 });

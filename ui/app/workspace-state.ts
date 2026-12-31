@@ -16,6 +16,9 @@ export function applyEvent(state: WorkspaceState, event: StreamEvent): Workspace
     return { snapshot: event.snapshot, activity: Object.fromEntries(bumped) };
   }
   if (!snapshot) return state;
+  if (event.type === "mode") {
+    return { activity, snapshot: { ...snapshot, agentMode: event.agentMode } };
+  }
   if (event.type === "activity") {
     const count = (activity[event.nodeId] ?? 0) + 1;
     return { snapshot, activity: { ...activity, [event.nodeId]: count } };

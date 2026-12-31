@@ -1,18 +1,25 @@
 import { randomUUID } from "node:crypto";
 import type { NodeRun } from "../schemas/node-run.ts";
-import type { Agent, Publish, RunStorePort } from "./ports.ts";
+import { AgentFailure } from "./agent-failure.ts";
+import type { AgentEvent, Publish, RunStorePort } from "./ports.ts";
 
 export interface RunnerDeps {
-  agent: Agent;
   store: RunStorePort;
   publish: Publish;
 }
 
 const now = () => new Date().toISOString();
 
-/** Runs one node to the end, recording every step. Never throws for a failed task. */
-export async function runNode(queued: NodeRun, deps: RunnerDeps): Promise<NodeRun> {
-  const { agent, store, publish } = deps;
+/**
+ * Runs one node to the end, recording every step.
+ * Never throws for a failed or cancelled task: the returned node says how it ended.
+ */
+export async function runNode(
+  queued: NodeRun,
+  start: () => AsyncIterable<AgentEvent>,
+  signal: AbortSignal,
+  { store, publish }: RunnerDeps,
+): Promise<NodeRun> {
   const artifactIds: string[] = [];
   let summary: string | null = null;
   let node = queued;
@@ -26,27 +33,37 @@ export async function runNode(queued: NodeRun, deps: RunnerDeps): Promise<NodeRu
     store.addLog({ nodeId: node.id, at: now(), text });
     publish({ type: "activity", nodeId: node.id });
   };
-
-  update({ status: "running" });
-  try {
-    for await (const event of agent.run(node)) {
-      if (event.type === "log") log(event.text);
-      else if (event.type === "usage") update({ usage: event.usage });
-      else if (event.type === "result") summary = event.summary;
-      else {
-        const { name, mediaType, content } = event;
-        const id = randomUUID();
-        store.addArtifact({ id, nodeId: node.id, name, mediaType, content });
-        artifactIds.push(id);
-        publish({ type: "activity", nodeId: node.id });
-      }
+  const record = (event: AgentEvent) => {
+    if (event.type === "log") log(event.text);
+    else if (event.type === "usage") update({ usage: event.usage });
+    else if (event.type === "session") update({ sessionId: event.id });
+    else if (event.type === "result") summary = event.summary;
+    else {
+      const { name, mediaType, content } = event;
+      const id = randomUUID();
+      store.addArtifact({ id, nodeId: node.id, name, mediaType, content });
+      artifactIds.push(id);
+      publish({ type: "activity", nodeId: node.id });
     }
-    if (summary === null) throw new Error("The agent stopped without a result.");
+  };
+
+  try {
+    signal.throwIfAborted();
+    update({ status: "running" });
+    for await (const event of start()) record(event);
+    signal.throwIfAborted();
+    if (summary === null) throw new AgentFailure("no_result", "The agent gave no result.");
     update({ status: "done", result: { summary, artifactIds }, endedAt: now() });
   } catch (error) {
+    if (signal.aborted) {
+      log("Stopped by you");
+      update({ status: "cancelled", endedAt: now() });
+      return node;
+    }
     const excerpt = error instanceof Error ? error.message : String(error);
+    const signature = error instanceof AgentFailure ? error.signature : "unexpected";
     log(`Failed: ${excerpt}`);
-    update({ status: "failed", error: { signature: excerpt, excerpt }, endedAt: now() });
+    update({ status: "failed", error: { signature, excerpt }, endedAt: now() });
   }
   return node;
 }

@@ -9,6 +9,6 @@ export const ProjectManifest = z.object({
   defaultBranch: z.string().min(1),
   checks: z.array(z.object({ id: z.string(), command: z.string() })),
   protectedPaths: z.array(z.string()),
-  runCaps: Caps,
+  runCaps: Caps.pick({ maxUsd: true }),
 });
 export type ProjectManifest = z.infer<typeof ProjectManifest>;

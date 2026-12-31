@@ -16,6 +16,18 @@
   overflow-wrap: anywhere;
 }
 
+.message[data-role="note"] {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.working {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .composer {
   display: grid;
   gap: 8px;
@@ -36,8 +48,4 @@
 
 .composer button {
   justify-self: end;
-}
-
-.composer [role="alert"] {
-  color: var(--failed);
 }

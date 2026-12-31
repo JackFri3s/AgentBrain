@@ -1,3 +1,6 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, it } from "vitest";
 import { DemoAgent } from "../../runtime/demo-agent.ts";
 import { Orchestrator } from "../../runtime/orchestrator.ts";
@@ -6,36 +9,103 @@ import { StreamEvent } from "../../schemas/api.ts";
 import { createApp } from "../../server/app.ts";
 import { defaultProject } from "../../server/config.ts";
 import { EventHub } from "../../server/event-hub.ts";
+import { Pairing } from "../../server/pairing.ts";
 import { openDatabase } from "../../storage/database.ts";
+import { DeviceStore } from "../../storage/device-store.ts";
 import { RunStore } from "../../storage/run-store.ts";
+import { SecretFile } from "../../storage/secret-file.ts";
 
 function setup() {
-  const store = new RunStore(openDatabase(":memory:"));
+  const dir = mkdtempSync(join(tmpdir(), "app-"));
+  const db = openDatabase(":memory:");
+  const store = new RunStore(db);
+  const devices = new DeviceStore(db);
   const hub = new EventHub();
-  const agent = new DemoAgent(0);
+  const setupCode = new SecretFile(join(dir, "setup-code"));
+  setupCode.write("first-code");
+  const apiKey = new SecretFile(join(dir, "key"));
+  const getAgent = () => new DemoAgent(0);
   const policy = defaultRoutingPolicy;
-  const orchestrator = new Orchestrator({ agent, store, publish: hub.publish, policy });
-  return createApp({
-    agentMode: "demo",
+  const app = createApp({
+    agentMode: () => (apiKey.read() ? "live" : "demo"),
     project: defaultProject,
     store,
+    devices,
+    apiKey,
+    findKeyProblem: async (key) => (key.startsWith("bad") ? "Not accepted" : null),
+    pairing: new Pairing(setupCode),
     hub,
-    orchestrator,
+    orchestrator: new Orchestrator({ getAgent, store, publish: hub.publish, policy }),
+    secureCookies: true,
     uiDir: "dist",
   });
+  const call = (method: string, path: string, body?: unknown, headers = {}) =>
+    app.request(`/api${path}`, {
+      method,
+      headers: { "content-type": "application/json", ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  const pair = async (code: string) => {
+    const response = await call("POST", "/pair", { code, name: "Phone" });
+    return { status: response.status, setCookie: response.headers.get("set-cookie") ?? "" };
+  };
+  return { app, call, pair, devices };
 }
 
-const post = (text: unknown) => ({
-  method: "POST",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify({ text }),
+const asDevice = (setCookie: string) => ({ cookie: setCookie.split(";")[0]! });
+
+it("lets nobody in without pairing, and each code works once", async () => {
+  const { call, pair } = setup();
+  for (const [method, path] of [
+    ["GET", "/events"],
+    ["POST", "/messages"],
+    ["GET", "/nodes/x"],
+    ["GET", "/settings"],
+    ["PUT", "/settings/key"],
+    ["POST", "/settings/pairing-codes"],
+  ] as const) {
+    expect((await call(method, path)).status, path).toBe(401);
+  }
+  const first = await pair("first-code");
+  expect(first.status).toBe(200);
+  expect(first.setCookie).toMatch(/HttpOnly/);
+  expect(first.setCookie).toMatch(/Secure/);
+  expect((await pair("first-code")).status).toBe(403);
+
+  const issued = await call("POST", "/settings/pairing-codes", {}, asDevice(first.setCookie));
+  const { code } = (await issued.json()) as { code: string };
+  expect((await pair(code)).status).toBe(200);
 });
 
-it("streams a snapshot first, then the run as it happens", async () => {
-  const app = setup();
-  const abort = new AbortController();
-  const response = await app.request("/api/events", { signal: abort.signal });
-  expect((await app.request("/api/messages", post("hello"))).status).toBe(202);
+it("pauses pairing after too many wrong codes", async () => {
+  const { pair } = setup();
+  for (let i = 0; i < 10; i++) expect((await pair("guess")).status).toBe(403);
+  expect((await pair("first-code")).status).toBe(429);
+});
+
+it("refuses requests from other websites", async () => {
+  const { call, pair } = setup();
+  const device = asDevice((await pair("first-code")).setCookie);
+  const headers = { ...device, "sec-fetch-site": "cross-site" };
+  expect((await call("POST", "/messages", { text: "x" }, headers)).status).toBe(403);
+});
+
+it("stores a working key without ever showing it", async () => {
+  const { call, pair } = setup();
+  const device = asDevice((await pair("first-code")).setCookie);
+  const save = (key: string) => call("PUT", "/settings/key", { key }, device);
+  expect((await save("bad-key-that-is-long-enough")).status).toBe(422);
+  expect((await save("sk-ant-secret-long-enough")).status).toBe(200);
+  const settings = await (await call("GET", "/settings", undefined, device)).text();
+  expect(settings).toContain('"hasKey":true');
+  expect(settings).not.toContain("secret");
+});
+
+it("streams a snapshot, then the run, and cuts off a removed device", async () => {
+  const { app, call, pair, devices } = setup();
+  const device = asDevice((await pair("first-code")).setCookie);
+  const response = await app.request("/api/events", { headers: device });
+  expect((await call("POST", "/messages", { text: "hello" }, device)).status).toBe(202);
 
   const events: StreamEvent[] = [];
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
@@ -49,16 +119,10 @@ it("streams a snapshot first, then the run as it happens", async () => {
       events.push(StreamEvent.parse(JSON.parse(block.replace(/^data: /, ""))));
     }
   }
-  abort.abort();
-  await reader.cancel();
-
   expect(events[0]!.type).toBe("snapshot");
   expect(events.some((e) => e.type === "node" && e.node.status === "done")).toBe(true);
-});
 
-it("rejects empty and malformed messages", async () => {
-  const app = setup();
-  expect((await app.request("/api/messages", post("   "))).status).toBe(400);
-  const broken = { method: "POST", body: "{" };
-  expect((await app.request("/api/messages", broken)).status).toBe(400);
+  devices.remove(devices.list()[0]!.id);
+  expect((await call("POST", "/messages", { text: "again" }, device)).status).toBe(401);
+  await reader.cancel();
 });

@@ -11,7 +11,9 @@ interface Props {
 export function TopBar({ snapshot, connected, children }: Props) {
   const { nodes, project, agentMode } = snapshot;
   const active = nodes.filter((node) => node.status === "running").length;
-  const spent = nodes.reduce((sum, node) => sum + node.usage.estimatedUsd, 0);
+  // Demo costs are made up, so they never mix with real ones.
+  const counted = nodes.filter((node) => node.simulated === (agentMode === "demo"));
+  const spent = counted.reduce((sum, node) => sum + node.usage.estimatedUsd, 0);
 
   return (
     <header className="topbar">

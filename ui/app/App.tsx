@@ -1,49 +1,37 @@
-import { useState } from "react";
-import { ChatPane } from "../chat/ChatPane.tsx";
-import { FlowPane } from "../flow/FlowPane.tsx";
-import { InboxPane } from "../inbox/InboxPane.tsx";
-import { Inspector } from "../inspector/Inspector.tsx";
-import "./layout.css";
-import { TopBar } from "./TopBar.tsx";
-import { useWorkspace } from "./use-workspace.ts";
-import { type View, ViewTabs } from "./ViewTabs.tsx";
+import { useCallback, useEffect, useState } from "react";
+import { PairScreen } from "../pairing/PairScreen.tsx";
+import { fetchSession } from "../shared/api-client.ts";
+import { Workspace } from "./Workspace.tsx";
 
+/** Shows the workspace to paired devices and the pairing screen to everyone else. */
 export function App() {
-  const { snapshot, activity, connected } = useWorkspace();
-  const [view, setView] = useState<View>("chat");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // undefined: not known yet. null: not paired.
+  const [deviceId, setDeviceId] = useState<string | null | undefined>(undefined);
+  const [offline, setOffline] = useState(false);
 
-  if (!snapshot) {
-    return <p className="empty">{connected ? "Loading…" : "Connecting to AgentBrain…"}</p>;
-  }
-
-  const selected = snapshot.nodes.find((node) => node.id === selectedId) ?? null;
-
-  return (
-    // On a PC chat is always visible, so the "chat" view shows runs beside it.
-    <div className="shell" data-view={view} data-inspecting={selected !== null}>
-      <TopBar snapshot={snapshot} connected={connected}>
-        <ViewTabs view={view} onChange={setView} placement="top" />
-      </TopBar>
-      <ChatPane messages={snapshot.messages} nodes={snapshot.nodes} connected={connected} />
-      <FlowPane nodes={snapshot.nodes} selectedId={selectedId} onSelect={setSelectedId} />
-      <InboxPane />
-      {selected && (
-        <Inspector
-          key={selected.id}
-          node={selected}
-          activity={activity[selected.id] ?? 0}
-          onClose={() => setSelectedId(null)}
-        />
-      )}
-      <ViewTabs
-        view={view}
-        onChange={(next) => {
-          setSelectedId(null);
-          setView(next);
-        }}
-        placement="bottom"
-      />
-    </div>
+  const check = useCallback(
+    () =>
+      fetchSession().then(
+        (session) => {
+          setDeviceId(session.deviceId);
+          setOffline(false);
+        },
+        () => setOffline(true),
+      ),
+    [],
   );
+
+  useEffect(() => void check(), [check]);
+  useEffect(() => {
+    if (!offline || deviceId !== undefined) return;
+    const retry = setInterval(check, 3000);
+    return () => clearInterval(retry);
+  }, [offline, deviceId, check]);
+
+  if (deviceId === undefined) {
+    return <p className="empty">{offline ? "Can’t reach AgentBrain. Retrying…" : "Loading…"}</p>;
+  }
+  if (deviceId === null) return <PairScreen onPaired={check} />;
+  // Losing the stream may mean this device was removed, so check again.
+  return <Workspace deviceId={deviceId} onDisconnected={check} />;
 }

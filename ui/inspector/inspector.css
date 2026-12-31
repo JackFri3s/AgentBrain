@@ -7,6 +7,10 @@
   overflow-y: auto;
 }
 
+.inspector .pane-head > :last-child {
+  margin-left: auto;
+}
+
 .inspector-goal,
 .inspector-error {
   overflow-wrap: anywhere;

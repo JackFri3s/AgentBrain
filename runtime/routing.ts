@@ -6,6 +6,7 @@ const caps = { maxUsd: 0.5, maxTurns: 30 };
 export const defaultRoutingPolicy = RoutingPolicy.parse({
   schemaVersion: 1,
   routes: {
+    lead: { tier: "opus", effort: "medium", caps },
     plan: { tier: "opus", effort: "high", caps },
     diagnose: { tier: "opus", effort: "high", caps },
     implement: { tier: "sonnet", effort: "medium", caps },

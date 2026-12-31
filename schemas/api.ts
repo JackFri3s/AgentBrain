@@ -7,7 +7,7 @@ import { ProjectManifest } from "./project-manifest.ts";
 export const ChatMessage = z.object({
   id: z.string(),
   projectId: z.string(),
-  role: z.enum(["user", "assistant"]),
+  role: z.enum(["user", "assistant", "note"]),
   text: z.string().min(1),
   createdAt: z.iso.datetime(),
 });
@@ -18,8 +18,10 @@ export const SendMessageRequest = z.object({ text: z.string().trim().min(1).max(
 export const NodeDetail = z.object({ logs: z.array(LogEntry), artifacts: z.array(Artifact) });
 export type NodeDetail = z.infer<typeof NodeDetail>;
 
+export const AgentMode = z.enum(["demo", "live"]);
+
 export const Snapshot = z.object({
-  agentMode: z.enum(["demo", "live"]),
+  agentMode: AgentMode,
   project: ProjectManifest,
   messages: z.array(ChatMessage),
   nodes: z.array(NodeRun),
@@ -31,6 +33,7 @@ export const StreamEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("snapshot"), snapshot: Snapshot }),
   z.object({ type: z.literal("message"), message: ChatMessage }),
   z.object({ type: z.literal("node"), node: NodeRun }),
+  z.object({ type: z.literal("mode"), agentMode: AgentMode }),
   // A node has new logs or artifacts; clients viewing it refetch its detail.
   z.object({ type: z.literal("activity"), nodeId: z.string() }),
 ]);

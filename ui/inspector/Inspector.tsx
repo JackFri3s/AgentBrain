@@ -1,6 +1,7 @@
 import type { NodeRun } from "../../schemas/node-run.ts";
 import { formatTime, formatUsd } from "../shared/format.ts";
 import { StatusLabel } from "../shared/StatusLabel.tsx";
+import { StopButton } from "../shared/StopButton.tsx";
 import "./inspector.css";
 import { useNodeDetail } from "./use-node-detail.ts";
 
@@ -18,6 +19,9 @@ export function Inspector({ node, activity, onClose }: Props) {
     <aside className="pane inspector" aria-label="Run details">
       <div className="pane-head">
         <StatusLabel status={node.status} />
+        {(node.status === "running" || node.status === "queued") && (
+          <StopButton runId={node.runId} />
+        )}
         <button type="button" onClick={onClose}>
           Close
         </button>
@@ -35,10 +39,13 @@ export function Inspector({ node, activity, onClose }: Props) {
           </dd>
           <dt>Tokens</dt>
           <dd>
-            {usage.input.toLocaleString()} in, {usage.output.toLocaleString()} out
+            {(usage.input + usage.cacheRead + usage.cacheWrite).toLocaleString()} in, {usage.output.toLocaleString()} out
           </dd>
           <dt>Cost</dt>
-          <dd>{formatUsd(usage.estimatedUsd)}</dd>
+          <dd>
+            {formatUsd(usage.estimatedUsd)}
+            {node.simulated ? " simulated" : ` of ${formatUsd(node.caps.maxUsd)} cap`}
+          </dd>
         </dl>
 
         {failed && <p role="alert">Could not load the output and log.</p>}

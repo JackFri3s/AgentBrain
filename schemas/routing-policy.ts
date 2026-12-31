@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { Caps, Effort, Tier } from "./common.ts";
 
-export const TaskKind = z.enum(["plan", "implement", "write", "scout", "summarize", "diagnose"]);
+export const TaskKind = z.enum(["lead", "plan", "implement", "write", "scout", "summarize", "diagnose"]);
 export type TaskKind = z.infer<typeof TaskKind>;
 
 export const RoutingPolicy = z.object({

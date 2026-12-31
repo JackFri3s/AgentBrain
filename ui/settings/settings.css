@@ -1,0 +1,44 @@
+.settings-body {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.settings-group,
+.settings-group form {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  max-width: 480px;
+}
+
+.settings-group {
+  padding: 20px 16px;
+}
+
+.settings-group + .settings-group {
+  border-top: 1px solid var(--line);
+}
+
+.devices {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.devices li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+}
+
+.devices .muted {
+  display: block;
+  font-size: 13px;
+}
+
+.pairing-code code {
+  font: 22px/1.6 var(--mono);
+  user-select: all;
+}

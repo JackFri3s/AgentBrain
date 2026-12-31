@@ -1,21 +1,39 @@
 import { NodeDetail, StreamEvent } from "../../schemas/api.ts";
+import { PairingCode, Session, Settings } from "../../schemas/device.ts";
 
 /** The only UI module that talks to the server. */
 
-export async function sendMessage(text: string): Promise<void> {
-  const response = await fetch("/api/messages", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ text }),
+async function request(method: string, path: string, body?: unknown): Promise<unknown> {
+  const response = await fetch(`/api${path}`, {
+    method,
+    headers: body === undefined ? {} : { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }).catch(() => {
+    throw new Error("Could not reach AgentBrain. Check your connection.");
   });
-  if (!response.ok) throw new Error(`Message was not sent (${response.status})`);
+  const data = (await response.json().catch(() => ({}))) as { error?: string };
+  if (!response.ok) throw new Error(data.error ?? `Something went wrong (${response.status}).`);
+  return data;
 }
 
-export async function fetchNodeDetail(nodeId: string): Promise<NodeDetail> {
-  const response = await fetch(`/api/nodes/${encodeURIComponent(nodeId)}`);
-  if (!response.ok) throw new Error(`Could not load the run (${response.status})`);
-  return NodeDetail.parse(await response.json());
-}
+const id = encodeURIComponent;
+
+export const fetchSession = async () => Session.parse(await request("GET", "/session"));
+export const pairDevice = (code: string, name: string) => request("POST", "/pair", { code, name });
+
+export const sendMessage = (text: string) => request("POST", "/messages", { text });
+export const startNewChat = () => request("POST", "/chat/new");
+export const cancelRun = (runId: string) => request("POST", `/runs/${id(runId)}/cancel`);
+export const fetchNodeDetail = async (nodeId: string) =>
+  NodeDetail.parse(await request("GET", `/nodes/${id(nodeId)}`));
+
+export const fetchSettings = async () => Settings.parse(await request("GET", "/settings"));
+export const saveApiKey = (key: string) => request("PUT", "/settings/key", { key });
+export const removeApiKey = () => request("DELETE", "/settings/key");
+export const createPairingCode = async () =>
+  PairingCode.parse(await request("POST", "/settings/pairing-codes"));
+export const removeDevice = (deviceId: string) =>
+  request("DELETE", `/settings/devices/${id(deviceId)}`);
 
 /** Reconnects by itself; every new connection starts with a full snapshot. */
 export function openEventStream(

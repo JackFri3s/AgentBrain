@@ -15,6 +15,11 @@ const MIGRATIONS = [
      seq INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL, node_id TEXT NOT NULL, json TEXT NOT NULL);
    CREATE INDEX logs_by_node ON logs (node_id);
    CREATE INDEX artifacts_by_node ON artifacts (node_id);`,
+  `CREATE TABLE chats (
+     project_id TEXT PRIMARY KEY, session_id TEXT NOT NULL, counted_usd REAL NOT NULL);
+   CREATE TABLE devices (
+     id TEXT PRIMARY KEY, token_hash TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
+     created_at TEXT NOT NULL, last_seen_at TEXT NOT NULL);`,
 ];
 
 export function openDatabase(path: string): DatabaseSync {

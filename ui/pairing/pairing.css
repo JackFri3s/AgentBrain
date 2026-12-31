@@ -1,0 +1,12 @@
+.pair {
+  display: grid;
+  gap: 16px;
+  max-width: 380px;
+  margin: 0 auto;
+  padding: calc(48px + env(safe-area-inset-top)) 20px 20px;
+}
+
+.pair h1 {
+  margin: 0;
+  font-size: 22px;
+}

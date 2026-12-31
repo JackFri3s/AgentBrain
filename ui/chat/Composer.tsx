@@ -1,25 +1,16 @@
 import { type FormEvent, type KeyboardEvent, useState } from "react";
 import { sendMessage } from "../shared/api-client.ts";
+import { useAction } from "../shared/use-action.ts";
 
 export function Composer({ disabled }: { disabled: boolean }) {
   const [text, setText] = useState("");
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const canSend = !disabled && !sending && text.trim() !== "";
+  const { busy, error, run } = useAction();
+  const canSend = !disabled && !busy && text.trim() !== "";
 
   async function submit(event?: FormEvent) {
     event?.preventDefault();
     if (!canSend) return;
-    setSending(true);
-    setError(null);
-    try {
-      await sendMessage(text);
-      setText("");
-    } catch {
-      setError("Not sent. Check the connection and try again.");
-    } finally {
-      setSending(false);
-    }
+    if (await run(() => sendMessage(text))) setText("");
   }
 
   function onKeyDown(event: KeyboardEvent) {

@@ -1,14 +1,16 @@
-export type View = "chat" | "flow" | "inbox";
+export type View = "chat" | "flow" | "inbox" | "settings";
 
 const TABS = {
   top: [
     { view: "flow", label: "Flow" },
     { view: "inbox", label: "Inbox" },
+    { view: "settings", label: "Settings" },
   ],
   bottom: [
     { view: "chat", label: "Chat" },
     { view: "flow", label: "Runs" },
     { view: "inbox", label: "Inbox" },
+    { view: "settings", label: "Settings" },
   ],
 } as const;
 
