@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Sets up AgentBrain on a fresh Ubuntu 24.04 or Debian 12 server. Safe to run again.
-# Needs SETUP_CODE, and TAILSCALE_KEY the first time. See deploy/README.md.
+# Needs SETUP_CODE. TAILSCALE_KEY is optional: without it, setup prints a login link.
+# See deploy/README.md.
 set -euo pipefail
 export HOME="${HOME:-/root}" # not set when a cloud provider runs this
 
@@ -28,7 +29,12 @@ command -v tailscale >/dev/null || curl -fsSL https://tailscale.com/install.sh |
 
 echo "== Joining your private network"
 if ! tailscale status >/dev/null 2>&1; then
-  tailscale up --auth-key="${TAILSCALE_KEY:?TAILSCALE_KEY is needed the first time}" --hostname=agentbrain
+  if [ -n "${TAILSCALE_KEY:-}" ]; then
+    tailscale up --auth-key="$TAILSCALE_KEY" --hostname=agentbrain
+  else
+    echo "Open the link below on your phone to let this server in. Setup waits for you."
+    tailscale up --hostname=agentbrain
+  fi
 fi
 
 echo "== Closing the server to the public internet"
@@ -108,9 +114,28 @@ systemctl enable agentbrain
 systemctl enable --now agentbrain-update.path
 
 echo "== Making it reachable from your devices"
-timeout 60 tailscale serve --bg "http://127.0.0.1:$PORT" ||
-  { echo "Turn on HTTPS certificates in the Tailscale admin console, then run this again." >&2; exit 1; }
-tailscale serve status
+# Keeps trying, so HTTPS certificates can also be turned on in Tailscale afterwards.
+cat >/etc/systemd/system/agentbrain-serve.service <<UNIT
+[Unit]
+Description=Private HTTPS address for AgentBrain
+After=tailscaled.service
+Wants=tailscaled.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/timeout 60 $(command -v tailscale) serve --bg http://127.0.0.1:$PORT
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable agentbrain-serve
+systemctl start --no-block agentbrain-serve
+
 echo "== AgentBrain is ready"
 }
 

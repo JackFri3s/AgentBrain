@@ -2,10 +2,10 @@
 
 You need a small VPS, a Tailscale account and an Anthropic API key.
 
-1. **Tailscale.** Install the app on your phone and sign in. In the
-   [admin console](https://login.tailscale.com/admin/dns), turn on **MagicDNS** and
-   **HTTPS Certificates**. Then create an auth key under Settings, Keys. Leave
-   "Reusable" off and choose the shortest expiry.
+1. **Tailscale.** Install the app on your phone and sign in. Then open
+   [this page](https://login.tailscale.com/admin/settings/keys) in your browser and create
+   an auth key. Leave "Reusable" off and choose the shortest expiry. If Tailscale insists on
+   a second device first, skip this: the server becomes that second device. See step 3.
 2. **Setup code.** Make up a code of 12 or more characters. Use only letters and digits.
    You need it once, to pair your phone.
 3. **Server.** Create one with **Ubuntu 24.04**, 2 CPU cores, 4 GB of memory and 40 GB of
@@ -19,13 +19,20 @@ You need a small VPS, a Tailscale account and an Anthropic API key.
    curl -fsSL https://raw.githubusercontent.com/JackFri3s/AgentBrain/claude/fervent-goodall-8xnp6i/deploy/setup.sh | bash
    ```
 
-4. **Open it.** Once `agentbrain` appears in the Tailscale app, wait a few more minutes.
-   Then open `https://agentbrain.<your-tailnet>.ts.net` with Tailscale on, enter the
+   Without an auth key, leave out the `TAILSCALE_KEY` line. After a few minutes, open the
+   server's web console on your provider's site. It shows a `login.tailscale.com` link. Open
+   that address in your phone's browser and approve the server.
+
+4. **Turn on HTTPS.** Once `agentbrain` appears in the Tailscale app, open the
+   [DNS page](https://login.tailscale.com/admin/dns) and turn on **MagicDNS** and
+   **HTTPS Certificates**. The server notices by itself within a few minutes.
+
+5. **Open it.** Open `https://agentbrain.<your-tailnet>.ts.net` with Tailscale on. Enter the
    setup code, and use your browser's "Add to Home Screen". If the installed app asks for
    a code again, create one in Settings, Devices.
-5. **Connect Claude.** Save your API key in AgentBrain under Settings. Set a monthly spend
+6. **Connect Claude.** Save your API key in AgentBrain under Settings. Set a monthly spend
    limit in the [Claude Console](https://platform.claude.com) as well.
-6. **Keep access.** In the Tailscale admin console, open the `agentbrain` machine and
+7. **Keep access.** In the Tailscale admin console, open the `agentbrain` machine and
    choose **Disable key expiry**. Otherwise it drops off your network after 180 days.
 
 The firewall blocks everything except your Tailscale devices, including SSH from the
