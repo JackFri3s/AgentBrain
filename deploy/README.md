@@ -43,7 +43,7 @@ internet. If you get locked out, use the web console on your provider's site.
 Install updates in AgentBrain under Settings, Updates. If a new version does not start, the
 previous one and its data are put back. Claude starts a new chat after an update.
 
-History is backed up daily to the server itself. That does not help if the server is lost, so
+History and memory are backed up daily to the server itself. That does not help if the server is lost, so
 also turn on your provider's automatic server backups, or download a copy now and then.
 Backups leave out your API key and paired devices.
 

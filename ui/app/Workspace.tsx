@@ -22,6 +22,7 @@ export function Workspace({ deviceId, onDisconnected }: Props) {
   if (!snapshot) return <p className="empty">Connecting to AgentBrain…</p>;
 
   const selected = snapshot.nodes.find((node) => node.id === selectedId) ?? null;
+  const waiting = snapshot.proposals.filter((proposal) => proposal.status === "pending").length;
   const changeView = (next: View) => {
     setSelectedId(null);
     setView(next);
@@ -31,11 +32,11 @@ export function Workspace({ deviceId, onDisconnected }: Props) {
     // On a PC chat is always visible, so the "chat" view shows runs beside it.
     <div className="shell" data-view={view} data-inspecting={selected !== null}>
       <TopBar snapshot={snapshot} connected={connected}>
-        <ViewTabs view={view} onChange={changeView} placement="top" />
+        <ViewTabs view={view} onChange={changeView} waiting={waiting} placement="top" />
       </TopBar>
       <ChatPane messages={snapshot.messages} nodes={snapshot.nodes} connected={connected} />
       <FlowPane nodes={snapshot.nodes} selectedId={selectedId} onSelect={setSelectedId} />
-      <InboxPane />
+      <InboxPane proposals={snapshot.proposals} />
       {view === "settings" && <SettingsPane deviceId={deviceId} />}
       {selected && (
         <Inspector
@@ -45,7 +46,7 @@ export function Workspace({ deviceId, onDisconnected }: Props) {
           onClose={() => setSelectedId(null)}
         />
       )}
-      <ViewTabs view={view} onChange={changeView} placement="bottom" />
+      <ViewTabs view={view} onChange={changeView} waiting={waiting} placement="bottom" />
     </div>
   );
 }

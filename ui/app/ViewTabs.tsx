@@ -17,10 +17,12 @@ const TABS = {
 interface Props {
   view: View;
   onChange: (view: View) => void;
+  /** Proposals that need a decision. */
+  waiting: number;
   placement: "top" | "bottom";
 }
 
-export function ViewTabs({ view, onChange, placement }: Props) {
+export function ViewTabs({ view, onChange, waiting, placement }: Props) {
   const current = placement === "top" && view === "chat" ? "flow" : view;
   return (
     <nav className={`tabs tabs-${placement}`} aria-label="Views">
@@ -32,6 +34,7 @@ export function ViewTabs({ view, onChange, placement }: Props) {
           onClick={() => onChange(tab.view)}
         >
           {tab.label}
+          {tab.view === "inbox" && waiting > 0 && ` (${waiting})`}
         </button>
       ))}
     </nav>

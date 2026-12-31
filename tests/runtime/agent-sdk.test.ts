@@ -3,11 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { ClaudeAgent } from "../../runtime/agent-sdk.ts";
+import { Inbox } from "../../runtime/inbox.ts";
 import { Orchestrator } from "../../runtime/orchestrator.ts";
 import { defaultRoutingPolicy } from "../../runtime/routing.ts";
 import { defaultProject } from "../../server/config.ts";
 import { openDatabase } from "../../storage/database.ts";
+import { ProposalStore } from "../../storage/proposal-store.ts";
 import { RunStore } from "../../storage/run-store.ts";
+import { FakeMemory } from "../support/fake-memory.ts";
 import { type MockReply, type MockRequest, startMockClaudeApi } from "../support/mock-claude-api.ts";
 
 /** The real Agent SDK against a local mock API: free, and close to production. */
@@ -16,11 +19,16 @@ async function setup(respond: (request: MockRequest) => MockReply) {
   const env = { ...process.env, ANTHROPIC_BASE_URL: api.url, NO_PROXY: "127.0.0.1" };
   const configDir = mkdtempSync(join(tmpdir(), "claude-"));
   const agent = new ClaudeAgent({ apiKey: "sk-ant-mock", configDir, env });
-  const store = new RunStore(openDatabase(":memory:"));
+  const db = openDatabase(":memory:");
+  const store = new RunStore(db);
+  const memory = new FakeMemory();
+  const proposals = new ProposalStore(db);
   const policy = defaultRoutingPolicy;
-  const orchestrator = new Orchestrator({ getAgent: () => agent, store, publish: () => {}, policy });
+  const publish = () => {};
+  const inbox = new Inbox({ memory, proposals, publish });
+  const orchestrator = new Orchestrator({ getAgent: () => agent, store, publish, policy, inbox });
   const send = (text: string) => orchestrator.handleMessage(defaultProject, text);
-  return { api, store, orchestrator, send };
+  return { api, store, inbox, proposals, send };
 }
 
 const isLead = (r: MockRequest) => r.model.includes("opus");
@@ -69,9 +77,30 @@ it("stops at the spending cap and keeps the cost", async () => {
 it("starts over when the saved conversation is gone", async () => {
   const { api, store, send } = await setup(() => text("Hello"));
   const sessionId = "00000000-0000-4000-8000-000000000000";
-  store.setChat(defaultProject.id, { sessionId, countedUsd: 1 });
+  store.setChat(defaultProject.id, { sessionId, countedUsd: 1, memorySent: "" });
   await send("hi").finished;
   api.close();
   expect(store.listNodes(defaultProject.id)[0]!.error?.excerpt).toBeUndefined();
   expect(store.getChat(defaultProject.id)!.sessionId).not.toBe(sessionId);
+}, 30_000);
+
+it("proposes memory, and tells the chat once the owner approves", async () => {
+  const edit = { scope: "user", oldText: "", newText: "- Likes short answers" };
+  const input = { ...edit, rationale: "Said so" };
+  const propose = { type: "tool_use", name: "mcp__agentbrain__propose_memory", input } as const;
+  const { api, inbox, proposals, send } = await setup((r) => {
+    const asked = JSON.stringify(r.messages.findLast((m) => m.role === "user")).includes("asked");
+    return asked ? { blocks: [propose] } : text("OK");
+  });
+  await send("asked").finished;
+  const [proposal] = proposals.listPending(defaultProject.id);
+  expect(inbox.readMemory(defaultProject.id).user).toBe("");
+  expect(inbox.approve(proposal!.id)).toBeNull();
+  await send("two").finished;
+  await send("three").finished;
+  api.close();
+  const last = JSON.stringify(api.requests.at(-1)!.messages);
+  // Once at the start of the chat, once after the change, and not again after that.
+  expect(last.split("<memory>")).toHaveLength(3);
+  expect(last).toContain("About the owner:\\n- Likes short answers");
 }, 30_000);

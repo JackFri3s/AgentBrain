@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { DemoAgent } from "../../runtime/demo-agent.ts";
+import { Inbox } from "../../runtime/inbox.ts";
 import { Orchestrator } from "../../runtime/orchestrator.ts";
 import { defaultRoutingPolicy } from "../../runtime/routing.ts";
 import { StreamEvent } from "../../schemas/api.ts";
@@ -13,6 +14,8 @@ import { Pairing } from "../../server/pairing.ts";
 import { openDatabase } from "../../storage/database.ts";
 import { BackupStore } from "../../storage/backup-store.ts";
 import { DeviceStore } from "../../storage/device-store.ts";
+import { MemoryRepo } from "../../storage/memory-repo.ts";
+import { ProposalStore } from "../../storage/proposal-store.ts";
 import { RunStore } from "../../storage/run-store.ts";
 import { SecretFile } from "../../storage/secret-file.ts";
 import { UpdateFiles } from "../../storage/update-files.ts";
@@ -28,17 +31,22 @@ function setup() {
   const apiKey = new SecretFile(join(dir, "key"));
   const getAgent = () => new DemoAgent(0);
   const policy = defaultRoutingPolicy;
+  const memory = new MemoryRepo(join(dir, "brain"));
+  const proposals = new ProposalStore(db);
+  const inbox = new Inbox({ memory, proposals, publish: hub.publish });
   const app = createApp({
     agentMode: () => (apiKey.read() ? "live" : "demo"),
     project: defaultProject,
     store,
+    proposals,
+    inbox,
     devices,
     apiKey,
     findKeyProblem: async (key) => (key.startsWith("bad") ? "Not accepted" : null),
     pairing: new Pairing(setupCode),
     hub,
-    orchestrator: new Orchestrator({ getAgent, store, publish: hub.publish, policy }),
-    backups: new BackupStore(db, join(dir, "backups")),
+    orchestrator: new Orchestrator({ getAgent, store, publish: hub.publish, policy, inbox }),
+    backups: new BackupStore(db, join(dir, "backups"), memory),
     release: "a".repeat(40),
     findUpdate: async () => null,
     updateFiles: new UpdateFiles({ request: join(dir, "request"), status: join(dir, "status") }),
@@ -69,6 +77,8 @@ it("lets nobody in without pairing, and each code works once", async () => {
     ["GET", "/settings"],
     ["PUT", "/settings/key"],
     ["POST", "/settings/pairing-codes"],
+    ["GET", "/inbox/memory"],
+    ["POST", "/inbox/x/approve"],
     ["GET", "/maintenance/backups"],
     ["POST", "/maintenance/restore"],
     ["POST", "/maintenance/update"],

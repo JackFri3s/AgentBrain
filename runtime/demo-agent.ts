@@ -8,7 +8,7 @@ const usage = (output: number, estimatedUsd: number): AgentEvent => ({
 
 /**
  * Stands in for Claude until an API key is saved: no API calls, no cost, reads no files.
- * A message containing the word "fail" fails, so the error path can be seen too.
+ * "fail" in a message makes it fail, and "remember ..." files a proposal in the inbox.
  */
 export class DemoAgent implements Agent {
   readonly mode = "demo";
@@ -22,6 +22,14 @@ export class DemoAgent implements Agent {
     const { goal } = node.brief;
     yield { type: "log", text: "Demo lead started (no model is being called)" };
     await this.step(context.signal);
+    const wish = /\bremember\b(?: that)?\s+(.+)/is.exec(goal)?.[1];
+    if (wish) {
+      const newText = `- ${wish.trim().slice(0, 500)}`;
+      const rationale = "You asked me to remember this.";
+      context.proposeMemory({ scope: "user", oldText: "", newText, rationale });
+      yield { type: "result", summary: "Proposed. Approve it in the inbox to make it stick." };
+      return;
+    }
     yield { type: "log", text: `Sent a scout task: ${goal}` };
     yield usage(80, 0.0064);
     const report = await context.dispatch({

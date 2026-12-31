@@ -1,0 +1,50 @@
+.inbox-body {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  flex: 1;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.inbox-body > * {
+  max-width: 600px;
+}
+
+.proposal {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.proposal .button-row button {
+  min-height: 44px;
+}
+
+.change span {
+  display: block;
+  font-size: 13px;
+}
+
+.change ins,
+.change del,
+.memory {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.change ins {
+  text-decoration: none;
+}
+
+.inbox-body summary {
+  padding: 10px 0;
+  cursor: pointer;
+}
+
+.inbox-body details > * + * {
+  margin-top: 10px;
+}

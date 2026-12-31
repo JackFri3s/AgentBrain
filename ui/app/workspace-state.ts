@@ -27,9 +27,15 @@ export function applyEvent(state: WorkspaceState, event: StreamEvent): Workspace
     const messages = [...snapshot.messages, event.message];
     return { activity, snapshot: { ...snapshot, messages } };
   }
-  const known = snapshot.nodes.some((n) => n.id === event.node.id);
-  const nodes = known
-    ? snapshot.nodes.map((n) => (n.id === event.node.id ? event.node : n))
-    : [...snapshot.nodes, event.node];
+  if (event.type === "proposal") {
+    const proposals = addOrReplace(snapshot.proposals, event.proposal);
+    return { activity, snapshot: { ...snapshot, proposals } };
+  }
+  const nodes = addOrReplace(snapshot.nodes, event.node);
   return { activity, snapshot: { ...snapshot, nodes } };
+}
+
+function addOrReplace<T extends { id: string }>(items: T[], next: T): T[] {
+  const known = items.some((item) => item.id === next.id);
+  return known ? items.map((item) => (item.id === next.id ? next : item)) : [...items, next];
 }

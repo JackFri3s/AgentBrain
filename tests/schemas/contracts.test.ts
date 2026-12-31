@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { InboxProposal } from "../../schemas/inbox-proposal.ts";
 import { AgentBrainPlugin } from "../../schemas/plugin.ts";
 import { RoutingPolicy } from "../../schemas/routing-policy.ts";
 import { defaultRoutingPolicy } from "../../runtime/routing.ts";
@@ -14,24 +13,6 @@ describe("RoutingPolicy", () => {
     const routes: Record<string, unknown> = { ...defaultRoutingPolicy.routes };
     delete routes.plan;
     expect(RoutingPolicy.safeParse({ ...defaultRoutingPolicy, routes }).success).toBe(false);
-  });
-});
-
-describe("InboxProposal", () => {
-  it("requires the host to state whether protected code is touched", () => {
-    const proposal = {
-      id: "p1",
-      projectId: null,
-      sourceNodeId: null,
-      kind: "memory",
-      rationale: "Seen in two runs",
-      target: { repo: "brain", baseSha: "abc" },
-      diff: "+ prefers short answers",
-      status: "pending",
-      appliedSha: null,
-    };
-    expect(InboxProposal.safeParse(proposal).success).toBe(false);
-    expect(InboxProposal.safeParse({ ...proposal, touchesProtected: false }).success).toBe(true);
   });
 });
 

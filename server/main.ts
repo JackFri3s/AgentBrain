@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { ClaudeAgent } from "../runtime/agent-sdk.ts";
 import { DemoAgent } from "../runtime/demo-agent.ts";
+import { Inbox } from "../runtime/inbox.ts";
 import { findKeyProblem } from "../runtime/key-check.ts";
 import { failInterruptedNodes } from "../runtime/node-runner.ts";
 import { Orchestrator } from "../runtime/orchestrator.ts";
@@ -10,6 +11,8 @@ import { defaultRoutingPolicy } from "../runtime/routing.ts";
 import { BackupStore } from "../storage/backup-store.ts";
 import { openDatabase } from "../storage/database.ts";
 import { DeviceStore } from "../storage/device-store.ts";
+import { MemoryRepo } from "../storage/memory-repo.ts";
+import { ProposalStore } from "../storage/proposal-store.ts";
 import { RunStore } from "../storage/run-store.ts";
 import { SecretFile } from "../storage/secret-file.ts";
 import { UpdateFiles } from "../storage/update-files.ts";
@@ -24,7 +27,9 @@ mkdirSync(config.dataDir, { recursive: true, mode: 0o700 });
 const db = openDatabase(join(config.dataDir, "agentbrain.db"));
 const store = new RunStore(db);
 const devices = new DeviceStore(db);
-const backups = new BackupStore(db, join(config.dataDir, "backups"));
+const memory = new MemoryRepo(join(config.dataDir, "brain"));
+const proposals = new ProposalStore(db);
+const backups = new BackupStore(db, join(config.dataDir, "backups"), memory);
 startDailyBackups(backups);
 const apiKey = new SecretFile(join(config.dataDir, "anthropic-key"));
 const setupCode = new SecretFile(join(config.dataDir, "setup-code"));
@@ -39,10 +44,13 @@ const getAgent = () => {
 };
 
 const hub = new EventHub();
+const inbox = new Inbox({ memory, proposals, publish: hub.publish });
 const app = createApp({
   agentMode: () => (apiKey.read() ? "live" : "demo"),
   project: defaultProject,
   store,
+  proposals,
+  inbox,
   devices,
   apiKey,
   findKeyProblem,
@@ -53,6 +61,7 @@ const app = createApp({
     store,
     publish: hub.publish,
     policy: defaultRoutingPolicy,
+    inbox,
   }),
   backups,
   release: config.release,

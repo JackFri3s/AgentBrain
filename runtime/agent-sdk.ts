@@ -9,8 +9,9 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import type { NodeRun } from "../schemas/node-run.ts";
 import { AgentFailure } from "./agent-failure.ts";
+import { MemoryProposalInput } from "./inbox.ts";
 import type { Agent, AgentEvent, LeadContext, WorkerContext } from "./ports.ts";
-import { extractSummary, formatBrief, LEAD_PROMPT, WORKER_PROMPT } from "./prompts.ts";
+import { extractSummary, formatBrief, LEAD_PROMPT, withMemory, WORKER_PROMPT } from "./prompts.ts";
 import { refuseRead } from "./read-guard.ts";
 import { TaskRequest } from "./task-request.ts";
 import { type ApiUsage, UsageTally } from "./usage-tally.ts";
@@ -22,6 +23,7 @@ const PASSED_ENV = [
 ];
 
 const DISPATCH = "mcp__agentbrain__dispatch_task";
+const PROPOSE = "mcp__agentbrain__propose_memory";
 
 /** Runs nodes with Claude. The only file that knows the Agent SDK exists. */
 export class ClaudeAgent implements Agent {
@@ -54,7 +56,9 @@ export class ClaudeAgent implements Agent {
         },
       };
     };
-    const report = yield* this.converse(node, context, formatBrief(node.brief), {
+    const brief = formatBrief(node.brief);
+    const prompt = context.memory.trim() ? withMemory(context.memory, brief) : brief;
+    const report = yield* this.converse(node, context, prompt, {
       systemPrompt: WORKER_PROMPT,
       tools: ["Read", "Glob", "Grep"],
       hooks: { PreToolUse: [{ hooks: [guard] }] },
@@ -83,14 +87,25 @@ export class ClaudeAgent implements Agent {
       // Lets Claude run several workers at once. They only read.
       { annotations: { readOnlyHint: true } },
     );
+    const proposeMemory = tool(
+      "propose_memory",
+      "Ask the owner to change memory. Leave oldText empty to add newText, or copy the exact " +
+        "text to replace into oldText. Scope is user for facts about the owner in every project.",
+      MemoryProposalInput.shape,
+      async (input) => ({ content: [{ type: "text", text: context.proposeMemory(input) }] }),
+    );
+    const tools = [dispatchTask, proposeMemory];
     const options: Options = {
       systemPrompt: LEAD_PROMPT,
       tools: [],
-      mcpServers: { agentbrain: createSdkMcpServer({ name: "agentbrain", tools: [dispatchTask] }) },
-      allowedTools: [DISPATCH],
+      mcpServers: { agentbrain: createSdkMcpServer({ name: "agentbrain", tools }) },
+      allowedTools: [DISPATCH, PROPOSE],
       resume: context.chat?.sessionId,
     };
-    const reply = yield* this.converse(node, context, node.brief.goal, options, context);
+    const { goal } = node.brief;
+    const needsMemory = !context.chat || context.memoryChanged;
+    const prompt = needsMemory ? withMemory(context.memory, goal) : goal;
+    const reply = yield* this.converse(node, context, prompt, options, context);
     yield { type: "result", summary: reply };
   }
 
@@ -187,6 +202,7 @@ function describeToolCalls(message: SDKMessage, projectPath: string): string[] {
     if (block.type !== "tool_use") return [];
     const input = block.input as Record<string, unknown>;
     if (block.name === DISPATCH) return [`Sent a ${input.kind} task: ${input.goal}`];
+    if (block.name === PROPOSE) return [`Proposed a memory change: ${input.rationale}`];
     const target = String(input.file_path ?? input.pattern ?? input.path ?? "");
     return [`${block.name} ${target.replace(`${projectPath}/`, "")}`.trim()];
   });

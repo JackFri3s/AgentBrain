@@ -1,5 +1,6 @@
 import { NodeDetail, StreamEvent } from "../../schemas/api.ts";
 import { BackupList, UpdateCheck, VersionInfo } from "../../schemas/maintenance.ts";
+import { Memory } from "../../schemas/inbox-proposal.ts";
 import { PairingCode, Session, Settings } from "../../schemas/device.ts";
 
 /** The only UI module that talks to the server. */
@@ -27,6 +28,11 @@ export const startNewChat = () => request("POST", "/chat/new");
 export const cancelRun = (runId: string) => request("POST", `/runs/${id(runId)}/cancel`);
 export const fetchNodeDetail = async (nodeId: string) =>
   NodeDetail.parse(await request("GET", `/nodes/${id(nodeId)}`));
+
+export type Decision = "approve" | "reject" | "undo";
+export const decideProposal = (proposalId: string, decision: Decision) =>
+  request("POST", `/inbox/${id(proposalId)}/${decision}`);
+export const fetchMemory = async () => Memory.parse(await request("GET", "/inbox/memory"));
 
 export const fetchSettings = async () => Settings.parse(await request("GET", "/settings"));
 export const saveApiKey = (key: string) => request("PUT", "/settings/key", { key });

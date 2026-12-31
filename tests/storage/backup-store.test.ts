@@ -6,6 +6,7 @@ import { expect, it } from "vitest";
 import { BackupStore, InvalidBackup } from "../../storage/backup-store.ts";
 import { openDatabase } from "../../storage/database.ts";
 import { DeviceStore } from "../../storage/device-store.ts";
+import { MemoryRepo } from "../../storage/memory-repo.ts";
 import { RunStore } from "../../storage/run-store.ts";
 
 function setup() {
@@ -15,21 +16,27 @@ function setup() {
   const say = (text: string) =>
     store.addMessage({ id: text, projectId: "p", role: "user", text, createdAt });
   const texts = () => store.listMessages("p").map((m) => m.text);
-  const backups = new BackupStore(db, mkdtempSync(join(tmpdir(), "backups-")));
-  return { backups, devices: new DeviceStore(db), say, texts };
+  const dir = mkdtempSync(join(tmpdir(), "backups-"));
+  const memory = new MemoryRepo(join(dir, "brain"));
+  const backups = new BackupStore(db, join(dir, "backups"), memory);
+  return { backups, memory, devices: new DeviceStore(db), say, texts };
 }
 
 it("restores history on another server without touching its devices", () => {
   const old = setup();
   old.say("before");
+  old.memory.write("user", "p", "- Old fact\n", "x");
   old.devices.add("Old phone");
   const file = old.backups.read(old.backups.create().name)!;
 
   const fresh = setup();
   fresh.say("replaced");
+  fresh.memory.write("project", "p", "- New fact\n", "x");
   fresh.devices.add("New phone");
   fresh.backups.restore(file);
   expect(fresh.texts()).toEqual(["before"]);
+  expect(fresh.memory.read("user", "p")).toBe("- Old fact\n");
+  expect(fresh.memory.read("project", "p")).toBe("");
   expect(fresh.devices.list().map((d) => d.name)).toEqual(["New phone"]);
   // What was replaced can itself be brought back.
   fresh.backups.restore(fresh.backups.read(fresh.backups.list()[0]!.name)!);

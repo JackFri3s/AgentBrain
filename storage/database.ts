@@ -20,6 +20,10 @@ const MIGRATIONS = [
    CREATE TABLE devices (
      id TEXT PRIMARY KEY, token_hash TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
      created_at TEXT NOT NULL, last_seen_at TEXT NOT NULL);`,
+  `CREATE TABLE proposals (
+     seq INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL, project_id TEXT NOT NULL,
+     status TEXT NOT NULL, json TEXT NOT NULL);
+   ALTER TABLE chats ADD COLUMN memory_sent TEXT NOT NULL DEFAULT '';`,
 ];
 
 export function openDatabase(path: string): DatabaseSync {

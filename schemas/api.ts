@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { InboxProposal } from "./inbox-proposal.ts";
 import { Artifact, LogEntry, NodeRun } from "./node-run.ts";
 import { ProjectManifest } from "./project-manifest.ts";
 
@@ -25,6 +26,7 @@ export const Snapshot = z.object({
   project: ProjectManifest,
   messages: z.array(ChatMessage),
   nodes: z.array(NodeRun),
+  proposals: z.array(InboxProposal),
 });
 export type Snapshot = z.infer<typeof Snapshot>;
 
@@ -33,6 +35,7 @@ export const StreamEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("snapshot"), snapshot: Snapshot }),
   z.object({ type: z.literal("message"), message: ChatMessage }),
   z.object({ type: z.literal("node"), node: NodeRun }),
+  z.object({ type: z.literal("proposal"), proposal: InboxProposal }),
   z.object({ type: z.literal("mode"), agentMode: AgentMode }),
   // A node has new logs or artifacts; clients viewing it refetch its detail.
   z.object({ type: z.literal("activity"), nodeId: z.string() }),

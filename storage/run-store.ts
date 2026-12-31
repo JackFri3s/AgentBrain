@@ -3,6 +3,7 @@ import { ChatMessage } from "../schemas/api.ts";
 import { Artifact, LogEntry, NodeRun } from "../schemas/node-run.ts";
 
 type Row = { json: string };
+type SavedChat = { sessionId: string; countedUsd: number; memorySent: string };
 
 /** The only module that knows how runs are laid out in SQLite. */
 export class RunStore {
@@ -48,19 +49,28 @@ export class RunStore {
     return rows.map((row) => NodeRun.parse(JSON.parse(row.json)));
   }
 
-  getChat(projectId: string): { sessionId: string; countedUsd: number } | null {
+  getChat(projectId: string): SavedChat | null {
     const row = this.db
-      .prepare("SELECT session_id, counted_usd FROM chats WHERE project_id = ?")
-      .get(projectId) as { session_id: string; counted_usd: number } | undefined;
-    return row ? { sessionId: row.session_id, countedUsd: row.counted_usd } : null;
+      .prepare("SELECT session_id, counted_usd, memory_sent FROM chats WHERE project_id = ?")
+      .get(projectId) as
+      | { session_id: string; counted_usd: number; memory_sent: string }
+      | undefined;
+    if (!row) return null;
+    return {
+      sessionId: row.session_id,
+      countedUsd: row.counted_usd,
+      memorySent: row.memory_sent,
+    };
   }
 
-  setChat(projectId: string, chat: { sessionId: string; countedUsd: number } | null): void {
+  setChat(projectId: string, chat: SavedChat | null): void {
     this.db.prepare("DELETE FROM chats WHERE project_id = ?").run(projectId);
     if (!chat) return;
     this.db
-      .prepare("INSERT INTO chats (project_id, session_id, counted_usd) VALUES (?, ?, ?)")
-      .run(projectId, chat.sessionId, chat.countedUsd);
+      .prepare(
+        "INSERT INTO chats (project_id, session_id, counted_usd, memory_sent) VALUES (?, ?, ?, ?)",
+      )
+      .run(projectId, chat.sessionId, chat.countedUsd, chat.memorySent);
   }
 
   addLog(entry: LogEntry): void {

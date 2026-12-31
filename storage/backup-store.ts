@@ -9,17 +9,25 @@ import { openDatabase } from "./database.ts";
 const KEEP = 7;
 const MAX_BYTES = 1024 ** 3;
 const NAME = /^agentbrain-(\d{4}-\d{2}-\d{2})T(\d{2})(\d{2})(\d{2})Z\.db\.gz$/;
-const HISTORY_TABLES = ["messages", "nodes", "logs", "artifacts"];
+const HISTORY_TABLES = ["messages", "nodes", "logs", "artifacts", "proposals"];
+
+interface MemoryFiles {
+  exportFiles(): Record<string, string>;
+  importFiles(files: Record<string, string>): void;
+}
 
 export class InvalidBackup extends Error {}
 
-/** Compressed copies of the history. They hold no API key and no device logins. */
+/** Compressed copies of the history and memory. They hold no API key and no device logins. */
 export class BackupStore {
   private readonly db: DatabaseSync;
   private readonly dir: string;
 
-  constructor(db: DatabaseSync, dir: string) {
+  private readonly memory: MemoryFiles;
+
+  constructor(db: DatabaseSync, dir: string, memory: MemoryFiles) {
     this.db = db;
+    this.memory = memory;
     this.dir = dir;
     mkdirSync(dir, { recursive: true, mode: 0o700 });
   }
@@ -31,6 +39,9 @@ export class BackupStore {
       this.db.prepare("VACUUM INTO ?").run(draft);
       const copy = new DatabaseSync(draft);
       copy.exec("DELETE FROM devices; DELETE FROM chats; VACUUM;");
+      copy.exec("CREATE TABLE memory_files (path TEXT PRIMARY KEY, content TEXT NOT NULL)");
+      const add = copy.prepare("INSERT INTO memory_files (path, content) VALUES (?, ?)");
+      for (const [path, content] of Object.entries(this.memory.exportFiles())) add.run(path, content);
       copy.close();
       const packed = `${draft}.gz`;
       writeFileSync(packed, gzipSync(readFileSync(draft)), { mode: 0o600 });
@@ -61,10 +72,13 @@ export class BackupStore {
   /** Replaces the history. Devices stay paired, and nothing changes if the file is bad. */
   restore(file: Uint8Array): void {
     this.withDraft((draft) => {
+      let memoryFiles: Record<string, string> | null;
       try {
         writeFileSync(draft, gunzipSync(file, { maxOutputLength: MAX_BYTES }), { mode: 0o600 });
         assertAgentBrainDatabase(draft);
-        openDatabase(draft).close(); // brings an older backup up to date
+        const backup = openDatabase(draft); // brings an older backup up to date
+        memoryFiles = readMemoryFiles(backup);
+        backup.close();
       } catch {
         throw new InvalidBackup("This is not a usable AgentBrain backup.");
       }
@@ -82,6 +96,7 @@ export class BackupStore {
       } finally {
         this.db.exec("DETACH restored");
       }
+      if (memoryFiles) this.memory.importFiles(memoryFiles);
     });
   }
 
@@ -102,8 +117,16 @@ function assertAgentBrainDatabase(path: string): void {
   try {
     const check = db.prepare("PRAGMA quick_check").get() as { quick_check: string };
     if (check.quick_check !== "ok") throw new Error("Damaged file");
-    for (const table of HISTORY_TABLES) db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get();
+    db.prepare("SELECT 1 FROM messages, nodes, logs, artifacts LIMIT 1").get();
   } finally {
     db.close();
   }
+}
+
+/** Backups from before memory existed have no such table, and leave memory alone. */
+function readMemoryFiles(db: DatabaseSync): Record<string, string> | null {
+  const table = db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'memory_files'").get();
+  if (!table) return null;
+  const rows = db.prepare("SELECT path, content FROM memory_files").all();
+  return Object.fromEntries(rows.map((row) => [String(row.path), String(row.content)]));
 }

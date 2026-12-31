@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DemoAgent } from "../../runtime/demo-agent.ts";
 import { failInterruptedNodes } from "../../runtime/node-runner.ts";
+import { Inbox } from "../../runtime/inbox.ts";
 import { Orchestrator } from "../../runtime/orchestrator.ts";
 import type { Agent } from "../../runtime/ports.ts";
 import { defaultRoutingPolicy } from "../../runtime/routing.ts";
@@ -8,16 +9,22 @@ import { RunBudget } from "../../runtime/run-budget.ts";
 import type { StreamEvent } from "../../schemas/api.ts";
 import { defaultProject } from "../../server/config.ts";
 import { openDatabase } from "../../storage/database.ts";
+import { ProposalStore } from "../../storage/proposal-store.ts";
 import { RunStore } from "../../storage/run-store.ts";
+import { FakeMemory } from "../support/fake-memory.ts";
 
 const project = { ...defaultProject, id: "p" };
 
 function setup(agent: Agent = new DemoAgent(0)) {
-  const store = new RunStore(openDatabase(":memory:"));
+  const db = openDatabase(":memory:");
+  const store = new RunStore(db);
+  const memory = new FakeMemory();
+  const proposals = new ProposalStore(db);
   const events: StreamEvent[] = [];
   const publish = (event: StreamEvent) => void events.push(event);
   const policy = defaultRoutingPolicy;
-  const orchestrator = new Orchestrator({ getAgent: () => agent, store, publish, policy });
+  const inbox = new Inbox({ memory, proposals, publish });
+  const orchestrator = new Orchestrator({ getAgent: () => agent, store, publish, policy, inbox });
   return { store, events, orchestrator };
 }
 
